@@ -3,6 +3,12 @@ import { NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 
 export async function POST(request: Request) {
+  if (!process.env.POSTGRES_URL) {
+    return NextResponse.json({ 
+      error: 'Database not configured. Please add POSTGRES_URL to your environment variables in Settings > Secrets.' 
+    }, { status: 500 });
+  }
+
   try {
     const { email, password, name } = await request.json();
 

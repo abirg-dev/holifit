@@ -2,6 +2,12 @@ import { sql } from '@vercel/postgres';
 import { NextResponse } from 'next/server';
 
 export async function GET(request: Request) {
+  if (!process.env.POSTGRES_URL) {
+    return NextResponse.json({ 
+      error: 'Database not configured.' 
+    }, { status: 500 });
+  }
+
   const { searchParams } = new URL(request.url);
   const uid = searchParams.get('uid');
 
@@ -21,6 +27,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!process.env.POSTGRES_URL) {
+    return NextResponse.json({ 
+      error: 'Database not configured.' 
+    }, { status: 500 });
+  }
+
   try {
     const body = await request.json();
     const { uid, email, name, onboarding_complete, stats, goals } = body;

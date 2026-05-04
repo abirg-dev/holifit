@@ -2,6 +2,12 @@ import { sql } from '@vercel/postgres';
 import { NextResponse } from 'next/server';
 
 export async function GET() {
+  if (!process.env.POSTGRES_URL) {
+    return NextResponse.json({ 
+      error: 'Database not configured. Please add POSTGRES_URL to your environment variables in Settings > Secrets.' 
+    }, { status: 500 });
+  }
+
   try {
     // Create Users table
     await sql`
