@@ -5,8 +5,7 @@ import { useAuth } from "@/lib/auth";
 import Shell from "@/components/shell";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { db } from "@/lib/firebase";
-import { doc, getDoc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { getDailyLog, updateDailyLog } from "@/lib/storage";
 import { format } from "date-fns";
 import { Utensils, Droplets, Flame, TrendingUp, Plus, Minus } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -29,53 +28,26 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!user) return;
 
-    const logId = `${user.uid}_${today}`;
-    const logRef = doc(db, 'dailyLogs', logId);
-
-    const unsub = onSnapshot(logRef, (docSnap) => {
-      if (docSnap.exists()) {
-        setDailyLog(docSnap.data());
-      } else {
-        // Initialize log for today
-        const initialLog = {
-          userId: user.uid,
-          date: today,
-          consumedCalories: 0,
-          consumedWater: 0,
-          meals: [],
-          workouts: [],
-          macros: {
-            protein: 0,
-            carbs: 0,
-            fats: 0,
-            fibre: 0
-          }
-        };
-        setDoc(logRef, initialLog);
-        setDailyLog(initialLog);
-      }
+    const loadData = () => {
+      const log = getDailyLog(user.uid, today);
+      setDailyLog(log);
       setLoading(false);
-    });
+    };
 
-    return () => unsub();
+    loadData();
+
+    // Listen for updates from other components
+    window.addEventListener('storage_updated', loadData);
+    return () => window.removeEventListener('storage_updated', loadData);
   }, [user, today]);
 
-  const addWater = async (amount: number) => {
+  const addWater = (amount: number) => {
     if (!user) return;
-    const logId = `${user.uid}_${today}`;
     const newValue = Math.max(0, (dailyLog?.consumedWater || 0) + amount);
-    try {
-      await setDoc(doc(db, 'dailyLogs', logId), {
-        userId: user.uid,
-        date: today,
-        consumedWater: newValue
-      }, { merge: true });
-      if (amount > 0) toast.success("Added 250ml water");
-      else toast.info("Removed 250ml water");
-    } catch (error) {
-      console.error("Update water error:", error);
-      toast.error("Failed to update water");
-    }
+    updateDailyLog(user.uid, today, { consumedWater: newValue });
+    
+    if (amount > 0) toast.success("Added 250ml water");
+    else toast.info("Removed 250ml water");
   };
 
   if (loading || !profile) return <Shell><div>Loading dashboard...</div></Shell>;

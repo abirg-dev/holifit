@@ -1,9 +1,6 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, User as FirebaseUser, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { doc, getDoc, setDoc, onSnapshot, getDocFromServer } from 'firebase/firestore';
-import { auth, db } from './firebase';
 import { useRouter } from 'next/navigation';
 
 interface UserProfile {
@@ -16,7 +13,7 @@ interface UserProfile {
 }
 
 interface AuthContextType {
-  user: FirebaseUser | null;
+  user: { uid: string; email: string; displayName: string } | null;
   profile: UserProfile | null;
   loading: boolean;
   signIn: () => Promise<void>;
@@ -28,105 +25,85 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [user, setUser] = useState<{ uid: string; email: string; displayName: string } | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  // Connection Test
   useEffect(() => {
-    async function testConnection() {
-      try {
-        await getDocFromServer(doc(db, 'test', 'connection'));
-      } catch (error: any) {
-        if (error?.message?.includes('the client is offline')) {
-          console.error("Please check your Firebase configuration or internet connection.");
-        }
+    // Load auth state from local storage on mount
+    const loadFromStorage = () => {
+      const storedUser = localStorage.getItem('mock_user');
+      const storedProfile = localStorage.getItem('mock_profile');
+      
+      if (storedUser) {
+        setUser(JSON.parse(storedUser));
       }
-    }
-    testConnection();
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setUser(user);
-      if (user) {
-        // Sync profile
-        const userDocRef = doc(db, 'users', user.uid);
-        
-        // Use onSnapshot for real-time profile updates
-        const unsubProfile = onSnapshot(userDocRef, (docSnap) => {
-          if (docSnap.exists()) {
-            setProfile(docSnap.data() as UserProfile);
-          } else {
-            // New user, create initial profile
-            const newProfile: UserProfile = {
-              uid: user.uid,
-              email: user.email || '',
-              name: user.displayName || '',
-              onboardingComplete: false,
-            };
-            setDoc(userDocRef, newProfile);
-            setProfile(newProfile);
-          }
-          setLoading(false);
-        }, (error) => {
-          console.error("Profile sync error:", error);
-          setLoading(false);
-        });
-
-        return () => unsubProfile();
-      } else {
-        setProfile(null);
-        setLoading(false);
+      if (storedProfile) {
+        setProfile(JSON.parse(storedProfile));
       }
-    });
+      setLoading(false);
+    };
 
-    return () => unsubscribe();
+    loadFromStorage();
   }, []);
 
   const signIn = async () => {
-    const provider = new GoogleAuthProvider();
-    try {
-      await signInWithPopup(auth, provider);
-    } catch (error) {
-      console.error("Sign in error:", error);
+    setLoading(true);
+    // Simulate Google Sign In
+    const mockUser = {
+      uid: 'mock-user-123',
+      email: 'user@example.com',
+      displayName: 'Vercel User'
+    };
+    
+    setUser(mockUser);
+    localStorage.setItem('mock_user', JSON.stringify(mockUser));
+
+    // Get or create profile
+    const storedProfile = localStorage.getItem('mock_profile');
+    if (storedProfile) {
+      setProfile(JSON.parse(storedProfile));
+    } else {
+      const newProfile: UserProfile = {
+        uid: mockUser.uid,
+        email: mockUser.email,
+        name: mockUser.displayName,
+        onboardingComplete: false,
+      };
+      setProfile(newProfile);
+      localStorage.setItem('mock_profile', JSON.stringify(newProfile));
     }
+    setLoading(false);
   };
 
   const logout = async () => {
-    try {
-      await signOut(auth);
-      router.push('/');
-    } catch (error) {
-      console.error("Logout error:", error);
-    }
+    setUser(null);
+    setProfile(null);
+    localStorage.removeItem('mock_user');
+    // We keep the profile in local storage for the next sign in, or we can clear it too
+    router.push('/');
   };
 
   const resetData = async () => {
     if (!user) return;
-    try {
-      const userDocRef = doc(db, 'users', user.uid);
-      await setDoc(userDocRef, {
-        uid: user.uid,
-        email: user.email || '',
-        name: user.displayName || '',
-        onboardingComplete: false,
-      });
-      // Note: Deleting dailyLogs is more complex as it's a separate collection.
-      // For now, resetting onboardingComplete and stats/goals is effectively a refresh.
-      router.push('/onboarding');
-    } catch (error) {
-      console.error("Reset data error:", error);
-      throw error;
-    }
+    const newProfile: UserProfile = {
+      uid: user.uid,
+      email: user.email,
+      name: user.displayName,
+      onboardingComplete: false,
+    };
+    setProfile(newProfile);
+    localStorage.setItem('mock_profile', JSON.stringify(newProfile));
+    // Clear other stored data if any
+    localStorage.removeItem('daily_logs');
+    router.push('/onboarding');
   };
 
   const refreshProfile = async () => {
-    if (!user) return;
-    const docSnap = await getDoc(doc(db, 'users', user.uid));
-    if (docSnap.exists()) {
-      setProfile(docSnap.data() as UserProfile);
+    const storedProfile = localStorage.getItem('mock_profile');
+    if (storedProfile) {
+      setProfile(JSON.parse(storedProfile));
     }
   };
 
@@ -144,3 +121,4 @@ export function useAuth() {
   }
   return context;
 }
+

@@ -10,8 +10,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { calculateDailyTarget, calculateWaterTarget, Gender, ActivityLevel, Objective } from "@/lib/calculations";
-import { db } from "@/lib/firebase";
-import { doc, updateDoc } from "firebase/firestore";
+import { updateProfile } from "@/lib/storage";
 import { ChevronRight, ChevronLeft, Check } from "lucide-react";
 import { toast } from "sonner";
 
@@ -49,7 +48,7 @@ export default function OnboardingPage() {
     if (step > 1) setStep(step - 1);
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     try {
       const dailyCalories = calculateDailyTarget(
         formData.weight,
@@ -62,7 +61,10 @@ export default function OnboardingPage() {
 
       const dailyWater = calculateWaterTarget(formData.weight);
 
-      await updateDoc(doc(db, 'users', user.uid), {
+      updateProfile({
+        uid: user.uid,
+        email: user.email,
+        name: user.displayName,
         onboardingComplete: true,
         stats: {
           age: formData.age,

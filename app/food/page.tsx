@@ -9,8 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { INDIAN_FOODS, FoodItem } from "@/lib/food-data";
-import { db } from "@/lib/firebase";
-import { doc, onSnapshot, updateDoc, setDoc } from "firebase/firestore";
+import { getDailyLog, updateDailyLog } from "@/lib/storage";
 import { format } from "date-fns";
 import { Search, Plus, Minus, Trash2, Clock, Utensils, PieChart, Info } from "lucide-react";
 import { toast } from "sonner";
@@ -38,28 +37,16 @@ export default function FoodPage() {
 
   useEffect(() => {
     if (!user) return;
-    const logId = `${user.uid}_${today}`;
-    const unsub = onSnapshot(doc(db, 'dailyLogs', logId), (docSnap) => {
-      if (docSnap.exists()) setDailyLog(docSnap.data());
-    });
-    return () => unsub();
+    const loadData = () => {
+      setDailyLog(getDailyLog(user.uid, today));
+    };
+    loadData();
+    window.addEventListener('storage_updated', loadData);
+    return () => window.removeEventListener('storage_updated', loadData);
   }, [user, today]);
 
-  const calGoal = profile?.goals?.dailyCalories || 2000;
-  const macroGoals = {
-    protein: (calGoal * 0.3) / 4,
-    carbs: (calGoal * 0.45) / 4,
-    fats: (calGoal * 0.25) / 9,
-    fibre: 25
-  };
-
-  const filteredFoods = INDIAN_FOODS.filter(food => 
-    food.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const logFood = async (food: FoodItem, type: string) => {
+  const logFood = (food: FoodItem, type: string) => {
     if (!user) return;
-    const logId = `${user.uid}_${today}`;
     
     const currentMeals = dailyLog?.meals || [];
     const currentMacros = dailyLog?.macros || { protein: 0, carbs: 0, fats: 0, fibre: 0 };
@@ -100,29 +87,33 @@ export default function FoodPage() {
       });
     }
 
-    try {
-      await setDoc(doc(db, 'dailyLogs', logId), {
-        userId: user.uid,
-        date: today,
-        meals: newMeals,
-        consumedCalories: currentCalories + food.calories,
-        macros: {
-          protein: (currentMacros.protein || 0) + (food.protein || 0),
-          carbs: (currentMacros.carbs || 0) + (food.carbs || 0),
-          fats: (currentMacros.fats || 0) + (food.fats || 0),
-          fibre: (currentMacros.fibre || 0) + (food.fibre || 0),
-        }
-      }, { merge: true });
-      toast.success(`Logged ${food.name}`);
-    } catch (error) {
-      console.error("Log food error:", error);
-      toast.error("Failed to log food");
-    }
+    updateDailyLog(user.uid, today, {
+      meals: newMeals,
+      consumedCalories: currentCalories + food.calories,
+      macros: {
+        protein: (currentMacros.protein || 0) + (food.protein || 0),
+        carbs: (currentMacros.carbs || 0) + (food.carbs || 0),
+        fats: (currentMacros.fats || 0) + (food.fats || 0),
+        fibre: (currentMacros.fibre || 0) + (food.fibre || 0),
+      }
+    });
+    toast.success(`Logged ${food.name}`);
   };
 
-  const updateMealQuantity = async (index: number, delta: number) => {
+  const calGoal = profile?.goals?.dailyCalories || 2000;
+  const macroGoals = {
+    protein: (calGoal * 0.3) / 4,
+    carbs: (calGoal * 0.45) / 4,
+    fats: (calGoal * 0.25) / 9,
+    fibre: 25
+  };
+
+  const filteredFoods = INDIAN_FOODS.filter(food => 
+    food.name.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  const updateMealQuantity = (index: number, delta: number) => {
     if (!user || !dailyLog) return;
-    const logId = `${user.uid}_${today}`;
     const meal = dailyLog.meals[index];
     const newQuantity = (meal.quantity || 1) + delta;
 
@@ -158,46 +149,35 @@ export default function FoodPage() {
       fibre: unitMacros.fibre * delta,
     };
 
-    try {
-      await updateDoc(doc(db, 'dailyLogs', logId), {
-        meals: newMeals,
-        consumedCalories: (dailyLog.consumedCalories || 0) + diffCals,
-        macros: {
-          protein: (dailyLog.macros?.protein || 0) + diffMacros.protein,
-          carbs: (dailyLog.macros?.carbs || 0) + diffMacros.carbs,
-          fats: (dailyLog.macros?.fats || 0) + diffMacros.fats,
-          fibre: (dailyLog.macros?.fibre || 0) + diffMacros.fibre,
-        }
-      });
-    } catch (error) {
-      console.error("Update quantity error:", error);
-      toast.error("Failed to update quantity");
-    }
+    updateDailyLog(user.uid, today, {
+      meals: newMeals,
+      consumedCalories: (dailyLog.consumedCalories || 0) + diffCals,
+      macros: {
+        protein: (dailyLog.macros?.protein || 0) + diffMacros.protein,
+        carbs: (dailyLog.macros?.carbs || 0) + diffMacros.carbs,
+        fats: (dailyLog.macros?.fats || 0) + diffMacros.fats,
+        fibre: (dailyLog.macros?.fibre || 0) + diffMacros.fibre,
+      }
+    });
   };
 
-  const removeMeal = async (index: number) => {
+  const removeMeal = (index: number) => {
     if (!user || !dailyLog) return;
-    const logId = `${user.uid}_${today}`;
     const mealToRemove = dailyLog.meals[index];
     const newMeals = dailyLog.meals.filter((_: any, i: number) => i !== index);
     const currentMacros = dailyLog.macros || { protein: 0, carbs: 0, fats: 0, fibre: 0 };
 
-    try {
-      await updateDoc(doc(db, 'dailyLogs', logId), {
-        meals: newMeals,
-        consumedCalories: Math.max(0, (dailyLog.consumedCalories || 0) - mealToRemove.calories),
-        macros: {
-          protein: Math.max(0, (currentMacros.protein || 0) - (mealToRemove.protein || 0)),
-          carbs: Math.max(0, (currentMacros.carbs || 0) - (mealToRemove.carbs || 0)),
-          fats: Math.max(0, (currentMacros.fats || 0) - (mealToRemove.fats || 0)),
-          fibre: Math.max(0, (currentMacros.fibre || 0) - (mealToRemove.fibre || 0)),
-        }
-      });
-      toast.success("Meal removed");
-    } catch (error) {
-      console.error("Remove meal error:", error);
-      toast.error("Failed to remove meal");
-    }
+    updateDailyLog(user.uid, today, {
+      meals: newMeals,
+      consumedCalories: Math.max(0, (dailyLog.consumedCalories || 0) - mealToRemove.calories),
+      macros: {
+        protein: Math.max(0, (currentMacros.protein || 0) - (mealToRemove.protein || 0)),
+        carbs: Math.max(0, (currentMacros.carbs || 0) - (mealToRemove.carbs || 0)),
+        fats: Math.max(0, (currentMacros.fats || 0) - (mealToRemove.fats || 0)),
+        fibre: Math.max(0, (currentMacros.fibre || 0) - (mealToRemove.fibre || 0)),
+      }
+    });
+    toast.success("Meal removed");
   };
 
   return (

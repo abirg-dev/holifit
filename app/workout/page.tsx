@@ -7,8 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { db } from "@/lib/firebase";
-import { doc, onSnapshot, updateDoc, setDoc } from "firebase/firestore";
+import { getDailyLog, updateDailyLog } from "@/lib/storage";
 import { format } from "date-fns";
 import { Dumbbell, Plus, Trash2, Zap, Clock } from "lucide-react";
 import { toast } from "sonner";
@@ -25,11 +24,12 @@ export default function WorkoutPage() {
 
   useEffect(() => {
     if (!user) return;
-    const logId = `${user.uid}_${today}`;
-    const unsub = onSnapshot(doc(db, 'dailyLogs', logId), (docSnap) => {
-      if (docSnap.exists()) setDailyLog(docSnap.data());
-    });
-    return () => unsub();
+    const loadData = () => {
+      setDailyLog(getDailyLog(user.uid, today));
+    };
+    loadData();
+    window.addEventListener('storage_updated', loadData);
+    return () => window.removeEventListener('storage_updated', loadData);
   }, [user, today]);
 
   // Estimate calories based on MET values
@@ -62,7 +62,7 @@ export default function WorkoutPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workoutType, duration, profile?.stats?.weight]);
 
-  const addWorkout = async (e: React.FormEvent) => {
+  const addWorkout = (e: React.FormEvent) => {
     e.preventDefault();
     if (!workoutType.trim() || !duration || !calories) {
       toast.error("Please fill all fields");
@@ -71,7 +71,6 @@ export default function WorkoutPage() {
     if (!user) return;
 
     setIsLogging(true);
-    const logId = `${user.uid}_${today}`;
     const newWorkout = {
       type: workoutType.trim(),
       duration: parseInt(duration),
@@ -81,38 +80,22 @@ export default function WorkoutPage() {
 
     const currentWorkouts = dailyLog?.workouts || [];
 
-    try {
-      await setDoc(doc(db, 'dailyLogs', logId), {
-        userId: user.uid,
-        date: today,
-        workouts: [...currentWorkouts, newWorkout],
-      }, { merge: true });
-      setWorkoutType("");
-      setDuration("");
-      setCalories("");
-      toast.success("Workout logged!");
-    } catch (error) {
-      console.error("Log workout error:", error);
-      toast.error("Failed to log workout");
-    } finally {
-      setIsLogging(false);
-    }
+    updateDailyLog(user.uid, today, {
+      workouts: [...currentWorkouts, newWorkout],
+    });
+    
+    setWorkoutType("");
+    setDuration("");
+    setCalories("");
+    toast.success("Workout logged!");
+    setIsLogging(false);
   };
 
-  const removeWorkout = async (index: number) => {
+  const removeWorkout = (index: number) => {
     if (!user || !dailyLog) return;
-    const logId = `${user.uid}_${today}`;
     const newWorkouts = dailyLog.workouts.filter((_: any, i: number) => i !== index);
-
-    try {
-      await updateDoc(doc(db, 'dailyLogs', logId), {
-        workouts: newWorkouts
-      });
-      toast.success("Workout removed");
-    } catch (error) {
-      console.error("Remove workout error:", error);
-      toast.error("Failed to remove workout");
-    }
+    updateDailyLog(user.uid, today, { workouts: newWorkouts });
+    toast.success("Workout removed");
   };
 
   return (
