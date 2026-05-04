@@ -1,51 +1,70 @@
 'use client';
 
 /**
- * A utility to handle mock data persistence using localStorage
+ * A utility to handle data persistence using Vercel Postgres via API routes
  */
 
-export const getDailyLog = (userId: string, date: string) => {
-  if (typeof window === 'undefined') return null;
-  const allLogs = JSON.parse(localStorage.getItem('mock_daily_logs') || '{}');
-  const logId = `${userId}_${date}`;
-  
-  if (allLogs[logId]) return allLogs[logId];
-  
-  // Initialize if not found
-  const initialLog = {
-    userId,
-    date,
-    consumedCalories: 0,
-    consumedWater: 0,
-    meals: [],
-    workouts: [],
-    macros: {
-      protein: 0,
-      carbs: 0,
-      fats: 0,
-      fibre: 0
-    }
-  };
-  
-  allLogs[logId] = initialLog;
-  localStorage.setItem('mock_daily_logs', JSON.stringify(allLogs));
-  return initialLog;
+export const getDailyLog = async (userId: string, date: string) => {
+  try {
+    const response = await fetch(`/api/daily-logs?userId=${userId}&date=${date}`);
+    if (!response.ok) throw new Error('Failed to fetch daily log');
+    const { data } = await response.json();
+    return data;
+  } catch (error) {
+    console.error('Error getting daily log:', error);
+    return null;
+  }
 };
 
-export const updateDailyLog = (userId: string, date: string, data: any) => {
-  if (typeof window === 'undefined') return;
-  const allLogs = JSON.parse(localStorage.getItem('mock_daily_logs') || '{}');
-  const logId = `${userId}_${date}`;
-  
-  allLogs[logId] = { ...allLogs[logId], ...data };
-  localStorage.setItem('mock_daily_logs', JSON.stringify(allLogs));
-  
-  // Trigger a storage event to sync other components
-  window.dispatchEvent(new Event('storage_updated'));
+export const updateDailyLog = async (userId: string, date: string, data: any) => {
+  try {
+    // We first get the current log to merge data correctly on the client side if needed,
+    // but the API handles partial updates by nature of JSONB merge if we designed it that way.
+    // Here we'll merge and send the full data object for simplicity.
+    const currentLog = await getDailyLog(userId, date);
+    const updatedData = { ...currentLog, ...data };
+
+    const response = await fetch('/api/daily-logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, date, data: updatedData }),
+    });
+
+    if (!response.ok) throw new Error('Failed to update daily log');
+    
+    // Trigger a storage event to sync other components
+    window.dispatchEvent(new Event('storage_updated'));
+    return await response.json();
+  } catch (error) {
+    console.error('Error updating daily log:', error);
+  }
 };
 
-export const updateProfile = (profile: any) => {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem('mock_profile', JSON.stringify(profile));
-  window.dispatchEvent(new Event('storage_updated'));
+export const updateProfile = async (profile: any) => {
+  try {
+    const response = await fetch('/api/user/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(profile),
+    });
+
+    if (!response.ok) throw new Error('Failed to update profile');
+    
+    window.dispatchEvent(new Event('storage_updated'));
+    return await response.json();
+  } catch (error) {
+    console.error('Error updating profile:', error);
+  }
+};
+
+export const getProfile = async (uid: string) => {
+  try {
+    const response = await fetch(`/api/user/profile?uid=${uid}`);
+    if (!response.ok) throw new Error('Failed to fetch profile');
+    const { profile } = await response.json();
+    return profile;
+  } catch (error) {
+    console.error('Error getting profile:', error);
+    return null;
+  }
 };

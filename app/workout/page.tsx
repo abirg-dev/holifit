@@ -62,7 +62,7 @@ export default function WorkoutPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workoutType, duration, profile?.stats?.weight]);
 
-  const addWorkout = (e: React.FormEvent) => {
+  const addWorkout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!workoutType.trim() || !duration || !calories) {
       toast.error("Please fill all fields");
@@ -80,7 +80,7 @@ export default function WorkoutPage() {
 
     const currentWorkouts = dailyLog?.workouts || [];
 
-    updateDailyLog(user.uid, today, {
+    await updateDailyLog(user.uid, today, {
       workouts: [...currentWorkouts, newWorkout],
     });
     
@@ -91,10 +91,10 @@ export default function WorkoutPage() {
     setIsLogging(false);
   };
 
-  const removeWorkout = (index: number) => {
+  const removeWorkout = async (index: number) => {
     if (!user || !dailyLog) return;
     const newWorkouts = dailyLog.workouts.filter((_: any, i: number) => i !== index);
-    updateDailyLog(user.uid, today, { workouts: newWorkouts });
+    await updateDailyLog(user.uid, today, { workouts: newWorkouts });
     toast.success("Workout removed");
   };
 

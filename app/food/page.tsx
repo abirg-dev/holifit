@@ -37,15 +37,15 @@ export default function FoodPage() {
 
   useEffect(() => {
     if (!user) return;
-    const loadData = () => {
-      setDailyLog(getDailyLog(user.uid, today));
+    const loadData = async () => {
+      setDailyLog(await getDailyLog(user.uid, today));
     };
     loadData();
     window.addEventListener('storage_updated', loadData);
     return () => window.removeEventListener('storage_updated', loadData);
   }, [user, today]);
 
-  const logFood = (food: FoodItem, type: string) => {
+  const logFood = async (food: FoodItem, type: string) => {
     if (!user) return;
     
     const currentMeals = dailyLog?.meals || [];
@@ -112,7 +112,7 @@ export default function FoodPage() {
     food.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const updateMealQuantity = (index: number, delta: number) => {
+  const updateMealQuantity = async (index: number, delta: number) => {
     if (!user || !dailyLog) return;
     const meal = dailyLog.meals[index];
     const newQuantity = (meal.quantity || 1) + delta;
@@ -149,7 +149,7 @@ export default function FoodPage() {
       fibre: unitMacros.fibre * delta,
     };
 
-    updateDailyLog(user.uid, today, {
+    await updateDailyLog(user.uid, today, {
       meals: newMeals,
       consumedCalories: (dailyLog.consumedCalories || 0) + diffCals,
       macros: {
@@ -161,13 +161,13 @@ export default function FoodPage() {
     });
   };
 
-  const removeMeal = (index: number) => {
+  const removeMeal = async (index: number) => {
     if (!user || !dailyLog) return;
     const mealToRemove = dailyLog.meals[index];
     const newMeals = dailyLog.meals.filter((_: any, i: number) => i !== index);
     const currentMacros = dailyLog.macros || { protein: 0, carbs: 0, fats: 0, fibre: 0 };
 
-    updateDailyLog(user.uid, today, {
+    await updateDailyLog(user.uid, today, {
       meals: newMeals,
       consumedCalories: Math.max(0, (dailyLog.consumedCalories || 0) - mealToRemove.calories),
       macros: {

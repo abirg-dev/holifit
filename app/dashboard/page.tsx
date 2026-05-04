@@ -28,8 +28,8 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!user) return;
 
-    const loadData = () => {
-      const log = getDailyLog(user.uid, today);
+    const loadData = async () => {
+      const log = await getDailyLog(user.uid, today);
       setDailyLog(log);
       setLoading(false);
     };
@@ -41,10 +41,10 @@ export default function DashboardPage() {
     return () => window.removeEventListener('storage_updated', loadData);
   }, [user, today]);
 
-  const addWater = (amount: number) => {
+  const addWater = async (amount: number) => {
     if (!user) return;
     const newValue = Math.max(0, (dailyLog?.consumedWater || 0) + amount);
-    updateDailyLog(user.uid, today, { consumedWater: newValue });
+    await updateDailyLog(user.uid, today, { consumedWater: newValue });
     
     if (amount > 0) toast.success("Added 250ml water");
     else toast.info("Removed 250ml water");

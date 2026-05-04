@@ -31,16 +31,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    // Load auth state from local storage on mount
-    const loadFromStorage = () => {
+    // Load auth state from local storage on mount (keeping sessions local for now)
+    const loadFromStorage = async () => {
       const storedUser = localStorage.getItem('mock_user');
-      const storedProfile = localStorage.getItem('mock_profile');
       
       if (storedUser) {
-        setUser(JSON.parse(storedUser));
-      }
-      if (storedProfile) {
-        setProfile(JSON.parse(storedProfile));
+        const userData = JSON.parse(storedUser);
+        setUser(userData);
+        
+        // Fetch real profile from DB
+        try {
+          const response = await fetch(`/api/user/profile?uid=${userData.uid}`);
+          if (response.ok) {
+            const { profile } = await response.json();
+            if (profile) {
+              // Convert DB field names (snake_case) to frontend (camelCase) if needed
+              // The API returns the raw DB object
+              setProfile({
+                uid: profile.uid,
+                email: profile.email,
+                name: profile.name,
+                onboardingComplete: profile.onboarding_complete,
+                stats: profile.stats,
+                goals: profile.goals
+              });
+            }
+          }
+        } catch (error) {
+          console.error("Failed to fetch profile on load:", error);
+        }
       }
       setLoading(false);
     };
@@ -60,19 +79,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(mockUser);
     localStorage.setItem('mock_user', JSON.stringify(mockUser));
 
-    // Get or create profile
-    const storedProfile = localStorage.getItem('mock_profile');
-    if (storedProfile) {
-      setProfile(JSON.parse(storedProfile));
-    } else {
-      const newProfile: UserProfile = {
-        uid: mockUser.uid,
-        email: mockUser.email,
-        name: mockUser.displayName,
-        onboardingComplete: false,
-      };
-      setProfile(newProfile);
-      localStorage.setItem('mock_profile', JSON.stringify(newProfile));
+    // Get or create profile in DB
+    try {
+      const response = await fetch('/api/user/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uid: mockUser.uid,
+          email: mockUser.email,
+          name: mockUser.displayName
+        })
+      });
+      
+      if (response.ok) {
+        const { profile } = await response.json();
+        setProfile({
+          uid: profile.uid,
+          email: profile.email,
+          name: profile.name,
+          onboardingComplete: profile.onboarding_complete,
+          stats: profile.stats,
+          goals: profile.goals
+        });
+      }
+    } catch (error) {
+      console.error("Sign in profile sync error:", error);
     }
     setLoading(false);
   };
@@ -101,9 +132,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const refreshProfile = async () => {
-    const storedProfile = localStorage.getItem('mock_profile');
-    if (storedProfile) {
-      setProfile(JSON.parse(storedProfile));
+    if (!user) return;
+    try {
+      const response = await fetch(`/api/user/profile?uid=${user.uid}`);
+      if (response.ok) {
+        const { profile } = await response.json();
+        if (profile) {
+          setProfile({
+            uid: profile.uid,
+            email: profile.email,
+            name: profile.name,
+            onboardingComplete: profile.onboarding_complete,
+            stats: profile.stats,
+            goals: profile.goals
+          });
+        }
+      }
+    } catch (error) {
+      console.error("Refresh profile error:", error);
     }
   };
 

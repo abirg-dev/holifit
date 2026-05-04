@@ -48,7 +48,7 @@ export default function OnboardingPage() {
     if (step > 1) setStep(step - 1);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     try {
       const dailyCalories = calculateDailyTarget(
         formData.weight,
@@ -61,7 +61,7 @@ export default function OnboardingPage() {
 
       const dailyWater = calculateWaterTarget(formData.weight);
 
-      updateProfile({
+      await updateProfile({
         uid: user.uid,
         email: user.email,
         name: user.displayName,
