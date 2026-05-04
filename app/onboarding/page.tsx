@@ -64,7 +64,7 @@ export default function OnboardingPage() {
       await updateProfile({
         uid: user.uid,
         email: user.email,
-        name: user.displayName,
+        name: user.name,
         onboardingComplete: true,
         stats: {
           age: formData.age,

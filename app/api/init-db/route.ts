@@ -8,6 +8,7 @@ export async function GET() {
       CREATE TABLE IF NOT EXISTS users (
         uid VARCHAR(255) PRIMARY KEY,
         email VARCHAR(255) UNIQUE NOT NULL,
+        password VARCHAR(255),
         name VARCHAR(255),
         onboarding_complete BOOLEAN DEFAULT FALSE,
         stats JSONB DEFAULT '{}',

@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 export default function LandingPage() {
-  const { signIn, user, profile, loading } = useAuth();
+  const { user, profile, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -59,13 +59,22 @@ export default function LandingPage() {
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.4, delay: 0.4 }}
+            className="flex flex-col sm:flex-row gap-4 justify-center"
           >
             <Button 
               size="lg" 
-              onClick={signIn}
+              onClick={() => router.push('/register')}
               className="bg-stone-50 text-stone-900 hover:bg-stone-200 px-8 py-6 text-lg rounded-full"
             >
               Start Your Journey
+            </Button>
+            <Button 
+              size="lg" 
+              variant="outline"
+              onClick={() => router.push('/login')}
+              className="border-stone-500 text-stone-50 hover:bg-stone-800 px-8 py-6 text-lg rounded-full"
+            >
+              Sign In
             </Button>
           </motion.div>
         </div>
@@ -102,7 +111,7 @@ export default function LandingPage() {
       <footer className="mt-auto py-12 px-4 border-t border-stone-200 text-center text-stone-500 text-sm">
         <div className="flex items-center justify-center gap-2 mb-4">
           <ShieldCheck className="w-4 h-4" />
-          <span>Secure data storage powered by Firebase</span>
+          <span>Secure data storage powered by Vercel Postgres</span>
         </div>
         <p>© 2024 HoliFit. Built for Bharat.</p>
       </footer>

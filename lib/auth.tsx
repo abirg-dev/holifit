@@ -13,10 +13,11 @@ interface UserProfile {
 }
 
 interface AuthContextType {
-  user: { uid: string; email: string; displayName: string } | null;
+  user: { uid: string; email: string; name: string } | null;
   profile: UserProfile | null;
   loading: boolean;
-  signIn: () => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  register: (email: string, password: string, name: string) => Promise<void>;
   logout: () => Promise<void>;
   resetData: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -25,15 +26,15 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<{ uid: string; email: string; displayName: string } | null>(null);
+  const [user, setUser] = useState<{ uid: string; email: string; name: string } | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
-    // Load auth state from local storage on mount (keeping sessions local for now)
+    // Load auth state from local storage on mount
     const loadFromStorage = async () => {
-      const storedUser = localStorage.getItem('mock_user');
+      const storedUser = localStorage.getItem('auth_user');
       
       if (storedUser) {
         const userData = JSON.parse(storedUser);
@@ -43,22 +44,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const response = await fetch(`/api/user/profile?uid=${userData.uid}`);
           if (response.ok) {
-            const { profile } = await response.json();
-            if (profile) {
-              // Convert DB field names (snake_case) to frontend (camelCase) if needed
-              // The API returns the raw DB object
+            const { profile: dbProfile } = await response.json();
+            if (dbProfile) {
               setProfile({
-                uid: profile.uid,
-                email: profile.email,
-                name: profile.name,
-                onboardingComplete: profile.onboarding_complete,
-                stats: profile.stats,
-                goals: profile.goals
+                uid: dbProfile.uid,
+                email: dbProfile.email,
+                name: dbProfile.name,
+                onboardingComplete: dbProfile.onboarding_complete,
+                stats: dbProfile.stats,
+                goals: dbProfile.goals
+              });
+            } else {
+              // User exists in auth but not in DB yet (rare)
+              setProfile({
+                uid: userData.uid,
+                email: userData.email,
+                name: userData.name,
+                onboardingComplete: false
               });
             }
+          } else {
+            throw new Error('Profile fetch failed');
           }
         } catch (error) {
           console.error("Failed to fetch profile on load:", error);
+          // Fallback to local data if DB fails
+          setProfile({
+            uid: userData.uid,
+            email: userData.email,
+            name: userData.name,
+            onboardingComplete: false
+          });
         }
       }
       setLoading(false);
@@ -67,84 +83,131 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loadFromStorage();
   }, []);
 
-  const signIn = async () => {
+  const login = async (email: string, password: string) => {
     setLoading(true);
-    // Simulate Google Sign In
-    const mockUser = {
-      uid: 'mock-user-123',
-      email: 'user@example.com',
-      displayName: 'Vercel User'
-    };
-    
-    setUser(mockUser);
-    localStorage.setItem('mock_user', JSON.stringify(mockUser));
-
-    // Get or create profile in DB
     try {
-      const response = await fetch('/api/user/profile', {
+      const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          uid: mockUser.uid,
-          email: mockUser.email,
-          name: mockUser.displayName
-        })
+        body: JSON.stringify({ email, password })
       });
       
-      if (response.ok) {
-        const { profile } = await response.json();
-        setProfile({
-          uid: profile.uid,
-          email: profile.email,
-          name: profile.name,
-          onboardingComplete: profile.onboarding_complete,
-          stats: profile.stats,
-          goals: profile.goals
-        });
-      }
-    } catch (error) {
-      console.error("Sign in profile sync error:", error);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Login failed');
+
+      const loggedUser = {
+        uid: data.user.uid,
+        email: data.user.email,
+        name: data.user.name
+      };
+
+      setUser(loggedUser);
+      localStorage.setItem('auth_user', JSON.stringify(loggedUser));
+
+      // Fetch profile
+      await refreshProfile(loggedUser.uid);
+      router.push(data.user.onboarding_complete ? '/dashboard' : '/onboarding');
+    } catch (error: any) {
+      console.error("Login error:", error);
+      throw error;
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
+  };
+
+  const register = async (email: string, password: string, name: string) => {
+    setLoading(true);
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, name })
+      });
+      
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Registration failed');
+
+      const newUser = {
+        uid: data.user.uid,
+        email: data.user.email,
+        name: data.user.name
+      };
+
+      setUser(newUser);
+      localStorage.setItem('auth_user', JSON.stringify(newUser));
+
+      // Create initial profile in state
+      setProfile({
+        uid: newUser.uid,
+        email: newUser.email,
+        name: newUser.name,
+        onboardingComplete: false
+      });
+
+      router.push('/onboarding');
+    } catch (error: any) {
+      console.error("Registration error:", error);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const logout = async () => {
     setUser(null);
     setProfile(null);
-    localStorage.removeItem('mock_user');
-    // We keep the profile in local storage for the next sign in, or we can clear it too
+    localStorage.removeItem('auth_user');
     router.push('/');
   };
 
   const resetData = async () => {
     if (!user) return;
-    const newProfile: UserProfile = {
-      uid: user.uid,
-      email: user.email,
-      name: user.displayName,
-      onboardingComplete: false,
-    };
-    setProfile(newProfile);
-    localStorage.setItem('mock_profile', JSON.stringify(newProfile));
-    // Clear other stored data if any
-    localStorage.removeItem('daily_logs');
-    router.push('/onboarding');
+    try {
+      const response = await fetch('/api/user/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uid: user.uid,
+          email: user.email,
+          name: user.name,
+          onboarding_complete: false,
+          stats: {},
+          goals: {}
+        })
+      });
+      
+      if (response.ok) {
+        const { profile: dbProfile } = await response.json();
+        setProfile({
+          uid: dbProfile.uid,
+          email: dbProfile.email,
+          name: dbProfile.name,
+          onboardingComplete: dbProfile.onboarding_complete,
+          stats: dbProfile.stats,
+          goals: dbProfile.goals
+        });
+        router.push('/onboarding');
+      }
+    } catch (error) {
+      console.error("Reset data error:", error);
+    }
   };
 
-  const refreshProfile = async () => {
-    if (!user) return;
+  const refreshProfile = async (uid?: string) => {
+    const userId = uid || user?.uid;
+    if (!userId) return;
     try {
-      const response = await fetch(`/api/user/profile?uid=${user.uid}`);
+      const response = await fetch(`/api/user/profile?uid=${userId}`);
       if (response.ok) {
-        const { profile } = await response.json();
-        if (profile) {
+        const { profile: dbProfile } = await response.json();
+        if (dbProfile) {
           setProfile({
-            uid: profile.uid,
-            email: profile.email,
-            name: profile.name,
-            onboardingComplete: profile.onboarding_complete,
-            stats: profile.stats,
-            goals: profile.goals
+            uid: dbProfile.uid,
+            email: dbProfile.email,
+            name: dbProfile.name,
+            onboardingComplete: dbProfile.onboarding_complete,
+            stats: dbProfile.stats,
+            goals: dbProfile.goals
           });
         }
       }
@@ -154,7 +217,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signIn, logout, resetData, refreshProfile }}>
+    <AuthContext.Provider value={{ user, profile, loading, login, register, logout, resetData, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

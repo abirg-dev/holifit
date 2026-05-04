@@ -31,6 +31,12 @@ export default function Shell({ children }: ShellProps) {
     return null;
   }
 
+  // Ensure onboarding is complete for protected routes
+  if (profile && !profile.onboardingComplete && pathname !== '/onboarding') {
+    router.push('/onboarding');
+    return null;
+  }
+
   return (
     <div className="min-h-screen bg-stone-50 pb-20 md:pb-0 md:pl-64">
       {/* Desktop Sidebar */}
